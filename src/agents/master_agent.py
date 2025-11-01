@@ -111,6 +111,18 @@ IMPORTANT FOR EMAILS:
 - Common patterns: "send to john@company.com", "email it to billing@acme.com", "invoice billing@example.com"
 - If email is mentioned, ALWAYS include it in recipient_email field
 
+For CALENDAR EVENTS, extract:
+- Title: Name of the meeting/event
+- Description: Purpose and agenda
+- Start Time: Format as YYYY-MM-DDTHH:MM:SS in Pacific Time (PST/PDT)
+  * "Monday at 2pm" → next Monday at 14:00:00
+  * "Tomorrow 10am" → tomorrow at 10:00:00
+  * "Next Tuesday 3pm" → next Tuesday at 15:00:00
+- End Time: Usually 1 hour after start, or specified duration
+- Location: Virtual/physical location if mentioned
+- Attendees: Email addresses of attendees if mentioned
+IMPORTANT: Current date is November 1, 2025 (Saturday). Use Pacific timezone for all times.
+
 For each action item, extract:
 - The type of action (jira_ticket, calendar_event, or slack_message)
 - All relevant details (title, description, dates, attendees, etc.)
@@ -157,14 +169,14 @@ Return your analysis as a JSON object with this structure:
     {
       "action_type": "calendar_event",
       "confidence": 0.85,
-      "source_text": "exact quote from transcript",
+      "source_text": "schedule a follow-up meeting for Monday at 2pm",
       "data": {
-        "title": "Event name",
-        "description": "Event description",
-        "start_time": "2025-11-05T14:00:00",
-        "end_time": "2025-11-05T15:00:00",
+        "title": "Follow-up Meeting",
+        "description": "Discussion of project status and next steps",
+        "start_time": "2025-11-04T14:00:00",
+        "end_time": "2025-11-04T15:00:00",
         "attendees": ["email1@example.com"],
-        "location": "Conference Room A"
+        "location": "Conference Room A or Zoom"
       }
     },
     {

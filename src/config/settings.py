@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     email_address: Optional[str] = None
     email_password: Optional[str] = None
+    default_recipient_email: str = "gauravsingh13020@gmail.com"
     
     # Application
     audio_chunk_duration: int = 30  # seconds

@@ -257,6 +257,10 @@ class MeetingAssistant:
                 elif action.action_type == ActionType.SLACK_MESSAGE:
                     if self.slack_agent and self.slack_agent.is_enabled():
                         message = action.to_slack_message()
+                        # Use default channel if not specified
+                        if not message.channel or message.channel == "#general":
+                            message.channel = self.settings.slack_default_channel
+                            action.data['channel'] = self.settings.slack_default_channel
                         logger.info(f"  Sending Slack message to: {message.channel}")
                         success = self.slack_agent.execute(action.data)
                     else:
@@ -271,13 +275,16 @@ class MeetingAssistant:
                         if success:
                             link_url = self.stripe_agent.get_last_payment_link()
                             
-                            # Send via email if recipient email is provided
-                            if link_url and payment_link.recipient_email and self.email_agent and self.email_agent.is_enabled():
+                            # Use default email if not provided
+                            recipient_email = payment_link.recipient_email or self.settings.default_recipient_email
+                            
+                            # Send via email (using default if not specified)
+                            if link_url and recipient_email and self.email_agent and self.email_agent.is_enabled():
                                 # Create personalized meeting context from the action source
                                 meeting_context = action.source_text if len(action.source_text) > 20 else None
                                 
                                 email_data = {
-                                    'to_email': payment_link.recipient_email,
+                                    'to_email': recipient_email,
                                     'subject': f'Invoice for {payment_link.description}',
                                     'amount': payment_link.amount,
                                     'description': payment_link.description,
@@ -285,22 +292,25 @@ class MeetingAssistant:
                                     'meeting_context': meeting_context,
                                     'recipient_name': payment_link.recipient_name
                                 }
-                                logger.info(f"  📧 Sending personalized invoice to email: {payment_link.recipient_email}")
+                                logger.info(f"  📧 Sending personalized invoice to email: {recipient_email}")
                                 email_success = self.email_agent.execute(email_data)
                                 if email_success:
-                                    logger.info(f"  ✓ Email sent successfully to {payment_link.recipient_email}")
+                                    logger.info(f"  ✓ Email sent successfully to {recipient_email}")
                             
-                            # Also send to Slack if channel specified
-                            if link_url and payment_link.slack_channel and self.slack_agent and self.slack_agent.is_enabled():
+                            # Use default Slack channel if not specified
+                            slack_channel = payment_link.slack_channel or self.settings.slack_default_channel
+                            
+                            # Send to Slack (using default if not specified)
+                            if link_url and slack_channel and self.slack_agent and self.slack_agent.is_enabled():
                                 slack_message = {
-                                    'channel': payment_link.slack_channel,
+                                    'channel': slack_channel,
                                     'text': f"💳 Payment Link Generated\n\n"
                                            f"Amount: ${payment_link.amount:.2f} {payment_link.currency.upper()}\n"
                                            f"Description: {payment_link.description}\n"
-                                           f"{f'Recipient: {payment_link.recipient_name} ({payment_link.recipient_email})' if payment_link.recipient_name else ''}\n\n"
+                                           f"{f'Recipient: {payment_link.recipient_name} ({recipient_email or payment_link.recipient_email})' if payment_link.recipient_name else ''}\n\n"
                                            f"Payment Link: {link_url}"
                                 }
-                                logger.info(f"  Sending payment link to Slack: {payment_link.slack_channel}")
+                                logger.info(f"  Sending payment link to Slack: {slack_channel}")
                                 self.slack_agent.execute(slack_message)
                     else:
                         logger.warning("  Stripe agent not available")

@@ -97,11 +97,11 @@ class CalendarAgent(BaseAgent):
                 'summary': event.title,
                 'start': {
                     'dateTime': event.start_time.isoformat(),
-                    'timeZone': 'UTC',
+                    'timeZone': 'America/Los_Angeles',
                 },
                 'end': {
                     'dateTime': event.end_time.isoformat(),
-                    'timeZone': 'UTC',
+                    'timeZone': 'America/Los_Angeles',
                 },
             }
             
