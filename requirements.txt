@@ -1,0 +1,28 @@
+# Core dependencies
+python-dotenv
+pydantic
+pydantic-settings
+
+# Audio recording (just for mic capture)
+sounddevice==0.4.6
+numpy
+
+# OpenAI API (does the transcription for us)
+openai
+
+# API integrations
+jira
+google-auth
+google-auth-oauthlib
+google-auth-httplib2
+google-api-python-client
+slack-sdk
+stripe
+
+# Utilities
+requests
+python-dateutil
+
+# Logging
+loguru
+
