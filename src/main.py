@@ -225,9 +225,9 @@ class MeetingAssistant:
             logger.info("=" * 60)
             logger.info("Executing Actions")
             logger.info("=" * 60)
-            self._execute_actions(analysis.actions)
+            self._execute_actions(analysis.actions, analysis)
     
-    def _execute_actions(self, actions):
+    def _execute_actions(self, actions, analysis=None):
         """Execute all actions identified by the master agent"""
         for i, action in enumerate(actions, 1):
             logger.info(f"\nAction {i}/{len(actions)}:")
@@ -300,17 +300,35 @@ class MeetingAssistant:
                             # Use default Slack channel if not specified
                             slack_channel = payment_link.slack_channel or self.settings.slack_default_channel
                             
-                            # Send to Slack (using default if not specified)
+                            # Send to Slack with meeting minutes (using default if not specified)
                             if link_url and slack_channel and self.slack_agent and self.slack_agent.is_enabled():
+                                # Build meeting minutes section
+                                meeting_minutes = ""
+                                if analysis:
+                                    meeting_minutes = "\n\n📋 *Meeting Minutes*\n"
+                                    if analysis.summary:
+                                        meeting_minutes += f"_{analysis.summary}_\n"
+                                    
+                                    if analysis.key_points:
+                                        meeting_minutes += "\n*Key Discussion Points:*\n"
+                                        for point in analysis.key_points[:5]:  # Limit to 5 points
+                                            meeting_minutes += f"• {point}\n"
+                                    
+                                    if analysis.action_items:
+                                        meeting_minutes += "\n*Action Items:*\n"
+                                        for item in analysis.action_items[:5]:  # Limit to 5 items
+                                            meeting_minutes += f"→ {item}\n"
+                                
                                 slack_message = {
                                     'channel': slack_channel,
-                                    'text': f"💳 Payment Link Generated\n\n"
-                                           f"Amount: ${payment_link.amount:.2f} {payment_link.currency.upper()}\n"
-                                           f"Description: {payment_link.description}\n"
-                                           f"{f'Recipient: {payment_link.recipient_name} ({recipient_email or payment_link.recipient_email})' if payment_link.recipient_name else ''}\n\n"
-                                           f"Payment Link: {link_url}"
+                                    'text': f"💳 *Payment Link Generated*\n\n"
+                                           f"*Amount:* ${payment_link.amount:.2f} {payment_link.currency.upper()}\n"
+                                           f"*Description:* {payment_link.description}\n"
+                                           f"{f'*Recipient:* {payment_link.recipient_name} ({recipient_email or payment_link.recipient_email})' if payment_link.recipient_name else ''}\n"
+                                           f"*Payment Link:* {link_url}"
+                                           f"{meeting_minutes}"
                                 }
-                                logger.info(f"  Sending payment link to Slack: {slack_channel}")
+                                logger.info(f"  Sending payment link with meeting minutes to Slack: {slack_channel}")
                                 self.slack_agent.execute(slack_message)
                     else:
                         logger.warning("  Stripe agent not available")
