@@ -1,7 +1,9 @@
 from openai import OpenAI
 from loguru import logger
-from typing import List
+from typing import List, Optional
 import json
+import hashlib
+from functools import lru_cache
 from ..models import Transcript, AnalysisResult, Action, ActionType
 from ..config import get_settings
 
@@ -10,13 +12,30 @@ class MasterAgent:
     """
     Master agent that analyzes transcripts and determines what actions to take
     Uses GPT-4 to intelligently extract action items from meeting transcripts
+    
+    Optimizations:
+    - Cached OpenAI client instance
+    - Response caching for similar transcripts
+    - Configurable timeout and retry logic
     """
+    
+    _client_instance: Optional[OpenAI] = None
+    _analysis_cache = {}
+    _cache_max_size = 100
     
     def __init__(self):
         settings = get_settings()
-        self.client = OpenAI(api_key=settings.openai_api_key)
+        # Use cached client instance
+        if MasterAgent._client_instance is None:
+            MasterAgent._client_instance = OpenAI(
+                api_key=settings.openai_api_key,
+                timeout=settings.api_timeout,
+                max_retries=settings.max_retries
+            )
+        self.client = MasterAgent._client_instance
         self.model = "gpt-4-turbo-preview"
-        logger.info("MasterAgent initialized")
+        self.settings = settings
+        logger.info("MasterAgent initialized with optimizations")
     
     def analyze_transcript(self, transcript: Transcript) -> AnalysisResult:
         """
@@ -30,6 +49,12 @@ class MasterAgent:
         """
         try:
             logger.info("Analyzing transcript with MasterAgent")
+            
+            # Check cache first (use hash of transcript text as key)
+            cache_key = self._get_cache_key(transcript.full_text)
+            if cache_key in MasterAgent._analysis_cache:
+                logger.info("Using cached analysis result")
+                return MasterAgent._analysis_cache[cache_key]
             
             # Build the prompt for GPT-4
             prompt = self._build_analysis_prompt(transcript.full_text)
@@ -58,6 +83,9 @@ class MasterAgent:
             # Convert to AnalysisResult
             analysis = self._parse_analysis_result(result_data, transcript.full_text)
             
+            # Cache the result
+            self._cache_analysis(cache_key, analysis)
+            
             logger.info(
                 f"Analysis complete: {len(analysis.actions)} actions identified"
             )
@@ -73,6 +101,18 @@ class MasterAgent:
                 key_points=[],
                 action_items=[]
             )
+    
+    def _get_cache_key(self, text: str) -> str:
+        """Generate a cache key from transcript text"""
+        return hashlib.md5(text.encode()).hexdigest()
+    
+    def _cache_analysis(self, key: str, analysis: AnalysisResult):
+        """Cache analysis result with LRU eviction"""
+        if len(MasterAgent._analysis_cache) >= MasterAgent._cache_max_size:
+            # Remove oldest entry (simple FIFO, not true LRU but efficient)
+            oldest_key = next(iter(MasterAgent._analysis_cache))
+            del MasterAgent._analysis_cache[oldest_key]
+        MasterAgent._analysis_cache[key] = analysis
     
     def _get_system_prompt(self) -> str:
         """Get the system prompt for the AI"""

@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings
 from typing import Optional
+from functools import lru_cache
 import os
 
 
@@ -46,19 +47,19 @@ class Settings(BaseSettings):
     enable_email: bool = True
     log_level: str = "INFO"
     
+    # Performance settings
+    max_concurrent_actions: int = 5  # Maximum parallel action executions
+    api_timeout: int = 30  # API timeout in seconds
+    max_retries: int = 3  # Maximum API retry attempts
+    
     class Config:
         env_file = ".env"
         case_sensitive = False
 
 
-# Singleton instance
-_settings: Optional[Settings] = None
-
-
+# Use lru_cache for efficient singleton pattern with caching
+@lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Get or create settings instance"""
-    global _settings
-    if _settings is None:
-        _settings = Settings()
-    return _settings
+    """Get or create cached settings instance"""
+    return Settings()
 
