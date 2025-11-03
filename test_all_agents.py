@@ -205,6 +205,41 @@ def test_all_agents():
                         email_success = email_agent.execute(email_data)
                         if email_success:
                             logger.success(f"✅ Email sent to {payment_link.recipient_email}!")
+                    
+                    # Send to Slack with meeting minutes
+                    slack_channel = payment_link.slack_channel or "#general"
+                    if link_url and slack_agent and slack_agent.is_enabled():
+                        logger.info(f"💬 Sending payment link with meeting minutes to Slack: {slack_channel}")
+                        
+                        # Build meeting minutes
+                        meeting_minutes = ""
+                        if result:
+                            meeting_minutes = "\n\n📋 *Meeting Minutes*\n"
+                            if result.summary:
+                                meeting_minutes += f"_{result.summary}_\n"
+                            
+                            if result.key_points:
+                                meeting_minutes += "\n*Key Discussion Points:*\n"
+                                for point in result.key_points[:5]:
+                                    meeting_minutes += f"• {point}\n"
+                            
+                            if result.action_items:
+                                meeting_minutes += "\n*Action Items:*\n"
+                                for item in result.action_items[:5]:
+                                    meeting_minutes += f"→ {item}\n"
+                        
+                        slack_data = {
+                            'channel': slack_channel,
+                            'text': f"💳 *Payment Link Generated*\n\n"
+                                   f"*Amount:* ${payment_link.amount:.2f} {payment_link.currency.upper()}\n"
+                                   f"*Description:* {payment_link.description}\n"
+                                   f"*Recipient:* {payment_link.recipient_name or 'N/A'} ({payment_link.recipient_email or 'N/A'})\n"
+                                   f"*Payment Link:* {link_url}"
+                                   f"{meeting_minutes}"
+                        }
+                        slack_success = slack_agent.execute(slack_data)
+                        if slack_success:
+                            logger.success(f"✅ Slack message with meeting minutes sent to {slack_channel}!")
             else:
                 logger.warning("⏭️  Stripe agent not available")
     
@@ -219,7 +254,7 @@ def test_all_agents():
     if any(a.action_type.value == "slack_message" for a in result.actions):
         executed_actions.append("💬 Slack Message")
     if any(a.action_type.value == "stripe_payment_link" for a in result.actions):
-        executed_actions.append("💳 Stripe Payment Link + 📧 Email")
+        executed_actions.append("💳 Stripe Payment Link + 📧 Email + 💬 Slack Meeting Minutes")
     
     print("Actions Executed:")
     for action in executed_actions:

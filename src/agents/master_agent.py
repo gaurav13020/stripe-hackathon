@@ -1,7 +1,9 @@
 from openai import OpenAI
 from loguru import logger
-from typing import List
+from typing import List, Optional
 import json
+import hashlib
+from functools import lru_cache
 from ..models import Transcript, AnalysisResult, Action, ActionType
 from ..config import get_settings
 
@@ -10,13 +12,30 @@ class MasterAgent:
     """
     Master agent that analyzes transcripts and determines what actions to take
     Uses GPT-4 to intelligently extract action items from meeting transcripts
+    
+    Optimizations:
+    - Cached OpenAI client instance
+    - Response caching for similar transcripts
+    - Configurable timeout and retry logic
     """
+    
+    _client_instance: Optional[OpenAI] = None
+    _analysis_cache = {}
+    _cache_max_size = 100
     
     def __init__(self):
         settings = get_settings()
-        self.client = OpenAI(api_key=settings.openai_api_key)
+        # Use cached client instance
+        if MasterAgent._client_instance is None:
+            MasterAgent._client_instance = OpenAI(
+                api_key=settings.openai_api_key,
+                timeout=settings.api_timeout,
+                max_retries=settings.max_retries
+            )
+        self.client = MasterAgent._client_instance
         self.model = "gpt-4-turbo-preview"
-        logger.info("MasterAgent initialized")
+        self.settings = settings
+        logger.info("MasterAgent initialized with optimizations")
     
     def analyze_transcript(self, transcript: Transcript) -> AnalysisResult:
         """
@@ -30,6 +49,12 @@ class MasterAgent:
         """
         try:
             logger.info("Analyzing transcript with MasterAgent")
+            
+            # Check cache first (use hash of transcript text as key)
+            cache_key = self._get_cache_key(transcript.full_text)
+            if cache_key in MasterAgent._analysis_cache:
+                logger.info("Using cached analysis result")
+                return MasterAgent._analysis_cache[cache_key]
             
             # Build the prompt for GPT-4
             prompt = self._build_analysis_prompt(transcript.full_text)
@@ -58,6 +83,9 @@ class MasterAgent:
             # Convert to AnalysisResult
             analysis = self._parse_analysis_result(result_data, transcript.full_text)
             
+            # Cache the result
+            self._cache_analysis(cache_key, analysis)
+            
             logger.info(
                 f"Analysis complete: {len(analysis.actions)} actions identified"
             )
@@ -73,6 +101,18 @@ class MasterAgent:
                 key_points=[],
                 action_items=[]
             )
+    
+    def _get_cache_key(self, text: str) -> str:
+        """Generate a cache key from transcript text"""
+        return hashlib.md5(text.encode()).hexdigest()
+    
+    def _cache_analysis(self, key: str, analysis: AnalysisResult):
+        """Cache analysis result with LRU eviction"""
+        if len(MasterAgent._analysis_cache) >= MasterAgent._cache_max_size:
+            # Remove oldest entry (simple FIFO, not true LRU but efficient)
+            oldest_key = next(iter(MasterAgent._analysis_cache))
+            del MasterAgent._analysis_cache[oldest_key]
+        MasterAgent._analysis_cache[key] = analysis
     
     def _get_system_prompt(self) -> str:
         """Get the system prompt for the AI"""
@@ -110,6 +150,18 @@ IMPORTANT FOR EMAILS:
 - Look for any email format: name@domain.com
 - Common patterns: "send to john@company.com", "email it to billing@acme.com", "invoice billing@example.com"
 - If email is mentioned, ALWAYS include it in recipient_email field
+
+For CALENDAR EVENTS, extract:
+- Title: Name of the meeting/event
+- Description: Purpose and agenda
+- Start Time: Format as YYYY-MM-DDTHH:MM:SS in Pacific Time (PST/PDT)
+  * "Monday at 2pm" → next Monday at 14:00:00
+  * "Tomorrow 10am" → tomorrow at 10:00:00
+  * "Next Tuesday 3pm" → next Tuesday at 15:00:00
+- End Time: Usually 1 hour after start, or specified duration
+- Location: Virtual/physical location if mentioned
+- Attendees: Email addresses of attendees if mentioned
+IMPORTANT: Current date is November 1, 2025 (Saturday). Use Pacific timezone for all times.
 
 For each action item, extract:
 - The type of action (jira_ticket, calendar_event, or slack_message)
@@ -157,14 +209,14 @@ Return your analysis as a JSON object with this structure:
     {
       "action_type": "calendar_event",
       "confidence": 0.85,
-      "source_text": "exact quote from transcript",
+      "source_text": "schedule a follow-up meeting for Monday at 2pm",
       "data": {
-        "title": "Event name",
-        "description": "Event description",
-        "start_time": "2025-11-05T14:00:00",
-        "end_time": "2025-11-05T15:00:00",
+        "title": "Follow-up Meeting",
+        "description": "Discussion of project status and next steps",
+        "start_time": "2025-11-04T14:00:00",
+        "end_time": "2025-11-04T15:00:00",
         "attendees": ["email1@example.com"],
-        "location": "Conference Room A"
+        "location": "Conference Room A or Zoom"
       }
     },
     {
